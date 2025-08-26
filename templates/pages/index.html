@@ -1,0 +1,172 @@
+{% extends 'layouts/base.html' %}
+
+{% block title %}KNN{% endblock %}
+
+{% block content %}
+<div class="bg-gray-100 font-sans  w-full h-full min-h-screen shadows-lg">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    <div class="w-full max-w-3xl">
+        {% for category, message in messages %}
+        <div class="alert alert-{{ category }} p-3 mb-3 rounded bg-red-100 text-red-700">
+            {{ message }}
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+    {% endwith %}
+
+    <!-- Form for uploading CSV -->
+    <div class="w-full pt-10 px-10 ">
+        <form action="/" method="post" enctype="multipart/form-data" class="mb-6" onsubmit="scrollToBottom()">
+            <label class="block mb-2 text-xl font-medium text-gray-900 dark:text-white" for="file">Upload File:</label>
+            <input
+                class="block w-full mb-5 text-xl text-gray-900 border border-gray-300 rounded-lg cursor-pointer bg-gray-50 dark:text-gray-400 focus:outline-none dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400"
+                id="file" name="file" type="file" accept=".csv, .xlsx" required>
+            <button type="submit" class="mt-2 bg-blue-500 text-white p-2 rounded-md hover:bg-blue-600">Upload</button>
+        </form>
+    </div>
+
+    {% if df is not none %}
+    <!-- Displaying data in table -->
+    <div class="w-full mt-6 px-10 ">
+        <h2 class="text-xl font-semibold mb-4">Data:</h2>
+        <div class="mt-6 overflow-x-auto">
+            <table class="w-full text-sm text-left text-gray-500 dark:text-gray-400 rounded-lg overflow-hidden shadow-lg">
+                <thead class="text-xs text-gray-700 uppercase bg-gray-50 dark:bg-gray-700 dark:text-gray-400">
+                    <tr>
+                        {% for column in df.columns %}
+                        <th class="px-6 py-3 border-b border-gray-300 dark:border-gray-700 rounded-tl-lg rounded-tr-lg">{{ column }}
+                        </th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in df.itertuples() %}
+                    <tr
+                        class="odd:bg-white odd:dark:bg-gray-900 even:bg-gray-50 even:dark:bg-gray-800 border-b border-gray-300 dark:border-gray-700">
+                        {% for cell in row[1:] %}
+                        <td class="px-6 py-4">{{ cell }}</td>
+                        {% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="font-semibold text-lg p-4 bg-gray-50 dark:bg-gray-700 text-gray-800 dark:text-white rounded-md shadow-md">
+            Data memiliki {{ shape[0] }} baris dan {{ shape[1] }} kolom
+        </p>
+    </div>
+
+    <!-- KNN Classification Form -->
+    <div class="w-full pt-6 bg-gray-100 px-10">
+        <h3 class="font-semibold text-center text-xl my-10">KNN Classification</h3>
+        <form method="POST" onsubmit="scrollToBottom()">
+            <div class="mb-4">
+                <label class="block text-lg font-semibold my-3">Select Features (X):</label>
+                <div class="grid grid-cols-3 gap-4 p-4 bg-gray-50 dark:bg-gray-800 rounded-md">
+                    <div class="col-span-3 mb-2 flex items-center bg-gray-50 dark:bg-gray-800">
+                        <input type="checkbox" id="select_all" class="w-4 h-4" onclick="toggleAll(this)">
+                        <label for="select_all" class="ml-2 text-sm font-medium">Select All</label>
+                    </div>
+                    {% for column in df.columns %}
+                    <div class="flex items-center mb-2 bg-gray-50 dark:bg-gray-800">
+                        <input type="checkbox" name="x_columns" value="{{ column }}" id="x_column_{{ column }}"
+                            class="w-4 h-4">
+                        <label for="x_column_{{ column }}" class="ml-2 text-sm">{{ column }}</label>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            <div class="mb-4">
+                <label for="y_column" class="block mb-2">Select Target (Y):</label>
+                <select name="y_column" class="w-full p-2 rounded">
+                    {% for column in df.columns %}
+                    <option value="{{ column }}">{{ column }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="mb-4">
+                <label for="k_value" class="block mb-2">Select K:</label>
+                <input id="k_value" type="range" name="k_value" min="1" max="10" value="3" class="w-full"
+                    oninput="updateSliderValue(this)">
+                <p id="slider_value" class="mt-2">Value: 3</p>
+            </div>
+            <button type="submit"
+                class="bg-green-500 text-white p-2 rounded-md hover:bg-green-600 mb-10">Submit</button>
+        </form>
+    </div>
+    {% endif %}
+
+    {% if accuracy is not none %}
+    <!-- Display Accuracy -->
+    <div class="pt-6 p-10 rounded-md bg-gray-100 text-green-700">
+        <div class="flex flex-wrap gap-6 p-6 bg-blue-50 rounded-lg shadow-md">
+            <div class="flex-1 min-w-[200px] p-4 bg-white rounded-md shadow-sm">
+                <h3 class="text-xl font-semibold text-gray-700 mb-2">Accuracy</h3>
+                <p class="text-lg font-medium text-gray-900">{{ accuracy }}</p>
+            </div>
+            <div class="flex-1 min-w-[200px] p-4 bg-white rounded-md shadow-sm">
+                <h3 class="text-xl font-semibold text-gray-700 mb-2">Recall</h3>
+                <p class="text-lg font-medium text-gray-900">{{ recall }}</p>
+            </div>
+            <div class="flex-1 min-w-[200px] p-4 bg-white rounded-md shadow-sm">
+                <h3 class="text-xl font-semibold text-gray-700 mb-2">F1-Score</h3>
+                <p class="text-lg font-medium text-gray-900">{{ f1 }}</p>
+            </div>
+            <div class="flex-1 min-w-[200px] p-4 bg-white rounded-md shadow-sm">
+                <h3 class="text-xl font-semibold text-gray-700 mb-2">Precision</h3>
+                <p class="text-lg font-medium text-gray-900">{{ precision }}</p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8 mt-8">
+            {% if confusion_image_data %}
+            <div class="p-6 bg-blue-50 rounded-lg shadow-lg flex flex-col items-center">
+                <h4 class="text-xl font-semibold text-gray-800 mb-6 text-center">Confusion Matrix:</h4>
+                <img class="rounded-lg shadow-lg border border-gray-200 w-full h-96 object-contain"
+                    src="data:image/png;base64,{{ confusion_image_data }}" alt="Confusion Matrix">
+            </div>
+            {% endif %}
+
+            {% if distribution_image_data %}
+            <div class="p-6 bg-blue-50 rounded-lg shadow-lg flex flex-col items-center">
+                <h4 class="text-xl font-semibold text-gray-800 mb-6 text-center">Prediction Distribution:</h4>
+                <img class="rounded-lg shadow-lg border border-gray-200 w-full h-96 object-contain"
+                    src="data:image/png;base64,{{ distribution_image_data }}" alt="Prediction Distribution">
+            </div>
+            {% endif %}
+        </div>
+
+
+    </div>
+    {% endif %}
+</div>
+
+<script>
+    function toggleAll(source) {
+        let checkboxes = document.querySelectorAll('input[name="x_columns"]');
+        checkboxes.forEach((checkbox) => {
+            checkbox.checked = source.checked;
+        });
+    }
+
+    function updateSliderValue(slider) {
+        document.getElementById("slider_value").textContent = "Value: " + slider.value;
+    }
+
+    function validateForm() {
+        const checkboxes = document.querySelectorAll('input[name="x_columns"]:checked');
+        if (checkboxes.length === 0) {
+            alert('Please select at least one feature (X).');
+            return false;
+        }
+        return true;
+    }
+
+    function scrollToBottom() {
+        window.scrollTo(0, document.body.scrollHeight);
+    }
+</script>
+
+{% endblock %}
